@@ -174,16 +174,24 @@
       margin-bottom: 14px;
     }
 
-    /* TradingView Widget */
-    .tv-header {
+    /* Overview Quick Chart */
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .chart-toolbar {
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
       gap: 10px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
-    .tv-pills {
+    .pill-group {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
@@ -198,17 +206,43 @@
       font-weight: 600;
       cursor: pointer;
       transition: all 0.15s;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
     }
     .pill-btn.active {
       background: #111827;
       color: #fff;
       border-color: #111827;
     }
-    .tv-container {
-      height: 360px;
-      border-radius: 12px;
-      overflow: hidden;
+    .pill-btn:hover:not(.active) {
+      background: #f3f4f6;
+    }
+    .tv-link-btn {
       border: 1px solid var(--border);
+      background: #f9fafb;
+      color: #1f2937;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: background 0.15s;
+    }
+    .tv-link-btn:hover {
+      background: #e5e7eb;
+    }
+    .overview-quote-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 12px;
+      margin-bottom: 6px;
+      font-variant-numeric: tabular-nums;
     }
 
     /* Watchlist input */
@@ -247,6 +281,10 @@
       font-size: 14px;
       font-weight: 700;
       cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
     }
     .btn-outline:hover { background: #f9fafb; }
 
@@ -455,7 +493,10 @@
             <span class="turnover" id="taiexTurnover">成交金額 -- 億元</span>
           </div>
         </div>
-        <button class="btn-outline" onclick="location.reload()">重新整理資料</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <a class="btn-outline" href="https://tw.tradingview.com/chart/?symbol=TWSE%3ATAIEX" target="_blank" rel="noopener">大盤即時圖 ↗</a>
+          <button class="btn-outline" onclick="location.reload()">重新整理資料</button>
+        </div>
       </div>
       <div class="sentiment-row" id="sentimentRow"></div>
       <div class="meta-line" id="metaLine">資料載入中...</div>
@@ -470,21 +511,35 @@
 
     <!-- 分頁 1：總覽・自選股 -->
     <section id="tab-overview" class="tab-panel active">
-      <!-- TradingView 盤中走勢嵌入 -->
+      <!-- 內建互動 K 線走勢圖（使用 FinMind 真實資料，免受 TradingView 嵌入限制） -->
       <div class="card">
-        <div class="tv-header">
+        <div class="chart-header">
           <div>
-            <div class="section-title" style="font-size:17px;">盤中走勢（TradingView）</div>
-            <div class="section-sub" style="margin-bottom:0;">開盤期間自動更新（台股報價延遲約 15 分鐘）</div>
+            <div class="section-title" style="font-size:17px;">重點標的走勢（日 K 線與均線）</div>
+            <div class="section-sub" style="margin-bottom:0;">來源：FinMind 盤後真實數據 · 支援滑鼠移入檢視單日開高低收與均線</div>
           </div>
-          <div class="tv-pills" id="tvPills">
-            <button class="pill-btn active" data-symbol="TWSE:TAIEX">加權指數</button>
-            <button class="pill-btn" data-symbol="TWSE:2330">台積電 2330</button>
-            <button class="pill-btn" data-symbol="TWSE:0050">0050</button>
-            <button class="pill-btn" data-symbol="TWSE:0056">0056</button>
+          <div class="pill-group" id="overviewStockPills"></div>
+        </div>
+
+        <div class="chart-toolbar">
+          <div class="overview-quote-bar" id="overviewQuoteBar"></div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div class="pill-group" id="overviewRangePills">
+              <button class="pill-btn" data-days="22">近 1 月</button>
+              <button class="pill-btn" data-days="65">近 3 月</button>
+              <button class="pill-btn active" data-days="130">近半年</button>
+            </div>
+            <a id="overviewTvLink" class="tv-link-btn" href="https://tw.tradingview.com/chart/?symbol=TWSE%3A2330" target="_blank" rel="noopener">
+              盤中即時（TradingView）↗
+            </a>
           </div>
         </div>
-        <div class="tv-container" id="tvWidget"></div>
+
+        <div id="overviewKlineLegend" class="section-sub" style="margin-bottom:6px;">--</div>
+        <div id="overviewChart" class="chart-box" style="height:320px;"></div>
+        <div class="note-box" style="margin-top:8px;">
+          提示：TradingView 因台灣證交所授權限制，無法在外部網頁直接嵌入 TWSE 即時圖，點右上角「盤中即時（TradingView）↗」可直接開啟官方盤中走勢。
+        </div>
       </div>
 
       <!-- 我的自選股 -->
@@ -524,8 +579,11 @@
     <section id="tab-analysis" class="tab-panel">
       <div class="card">
         <div class="analysis-header">
-          <div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <select id="analysisSelect" class="stock-select"></select>
+            <a id="analysisTvLink" class="tv-link-btn" href="https://tw.tradingview.com/chart/?symbol=TWSE%3A2330" target="_blank" rel="noopener">
+              盤中即時（TradingView）↗
+            </a>
           </div>
           <button id="toggleWatchBtn" class="btn-outline">加入自選股</button>
         </div>
@@ -639,7 +697,7 @@
 
     <footer>
       本頁只整理證交所與 FinMind 公開資料，不提供買賣建議、不下單、不連任何券商帳戶。<br />
-      盤後收盤資料於每個交易日下午自動更新一次（假日無新資料）；盤中走勢由 TradingView 嵌入提供。投資決策請自行判斷。
+      盤後收盤資料於每個交易日下午自動更新一次（假日無新資料）。投資決策請自行判斷。
     </footer>
   </div>
 
@@ -648,6 +706,8 @@
     let DATA = null;
     let watchlist = [];
     let currentCode = null;
+    let overviewCode = null;
+    let overviewDays = 130;
     let activePreset = "tracked";
     let charts = {};
 
@@ -686,38 +746,74 @@
       return [...defaults];
     }
 
-    function loadTradingView(symbol) {
-      const box = document.getElementById("tvWidget");
-      box.innerHTML = "";
-      const wrap = document.createElement("div");
-      wrap.className = "tradingview-widget-container";
-      wrap.style.height = "100%";
-      wrap.style.width = "100%";
-      const inner = document.createElement("div");
-      inner.className = "tradingview-widget-container__widget";
-      inner.style.height = "100%";
-      inner.style.width = "100%";
-      const script = document.createElement("script");
-      script.type = "text/javascript";
-      script.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js";
-      script.async = true;
-      script.textContent = JSON.stringify({
-        autosize: true,
-        symbol: symbol,
-        interval: "15",
-        timezone: "Asia/Taipei",
-        theme: "light",
-        style: "1",
-        locale: "zh_TW",
-        allow_symbol_change: true,
-        hide_top_toolbar: false,
-        hide_side_toolbar: true,
-        calendar: false,
-        support_host: "https://www.tradingview.com"
+    function disposeChart(id) {
+      if (charts[id]) {
+        charts[id].dispose();
+        delete charts[id];
+      }
+    }
+
+    function renderOverviewStockPills() {
+      const container = document.getElementById("overviewStockPills");
+      const preferred = ["2330", "0050", "0056", "2317", "2454"];
+      const keys = Object.keys(DATA.stocks || {});
+      const list = preferred.filter(c => DATA.stocks[c]);
+      keys.forEach(c => {
+        if (!list.includes(c) && list.length < 6) list.push(c);
       });
-      wrap.appendChild(inner);
-      wrap.appendChild(script);
-      box.appendChild(wrap);
+      if (!overviewCode || !DATA.stocks[overviewCode]) {
+        overviewCode = list[0] || keys[0] || null;
+      }
+      container.innerHTML = list.map(code => {
+        const st = DATA.stocks[code];
+        return `<button class="pill-btn ${code === overviewCode ? "active" : ""}" data-code="${code}">${st.name} ${code}</button>`;
+      }).join("");
+    }
+
+    function renderOverviewChart() {
+      if (!overviewCode || !DATA.stocks[overviewCode]) return;
+      const st = DATA.stocks[overviewCode];
+      const slice = (st.kline || []).slice(-overviewDays);
+
+      document.getElementById("overviewQuoteBar").innerHTML = `
+        <strong style="font-size:18px;">${st.name} <span style="color:var(--muted);font-size:14px;">${st.code}</span></strong>
+        <strong class="${clsDir(st.change)}" style="font-size:20px;">${fmtNum(st.close, 2)} 元</strong>
+        <span class="${clsDir(st.change)}" style="font-weight:700;font-size:14px;">${fmtSignPct(st.change_pct)}</span>
+      `;
+      document.getElementById("overviewTvLink").href =
+        `https://tw.tradingview.com/chart/?symbol=TWSE%3A${encodeURIComponent(st.code)}`;
+      document.getElementById("overviewKlineLegend").innerHTML =
+        `<span style="color:#d97706;font-weight:700;">— 20 日均線 ${fmtNum(st.ma20, 2)}</span>　<span style="color:#6d28d9;font-weight:700;">— 60 日均線（季線）${fmtNum(st.ma60, 2)}</span>`;
+
+      disposeChart("overviewChart");
+      const chart = echarts.init(document.getElementById("overviewChart"));
+      charts["overviewChart"] = chart;
+      chart.setOption({
+        tooltip: { trigger: "axis", axisPointer: { type: "cross" } },
+        grid: { left: 10, right: 50, top: 16, bottom: 26 },
+        xAxis: {
+          type: "category",
+          data: slice.map(x => x.date.slice(5)),
+          axisLine: { lineStyle: { color: "#e5e7eb" } },
+          axisLabel: { color: "#6b7280", fontSize: 11 }
+        },
+        yAxis: {
+          scale: true,
+          position: "right",
+          splitLine: { lineStyle: { color: "#f3f4f6" } },
+          axisLabel: { color: "#6b7280", fontSize: 11 }
+        },
+        series: [
+          {
+            name: "日K線",
+            type: "candlestick",
+            data: slice.map(x => [x.open, x.close, x.low, x.high]),
+            itemStyle: { color: "#d92d20", color0: "#15803d", borderColor: "#d92d20", borderColor0: "#15803d" }
+          },
+          { name: "20日均線", type: "line", data: slice.map(x => x.ma20), smooth: true, showSymbol: false, lineStyle: { width: 1.8, color: "#d97706" } },
+          { name: "60日均線", type: "line", data: slice.map(x => x.ma60), smooth: true, showSymbol: false, lineStyle: { width: 1.8, color: "#6d28d9" } }
+        ]
+      });
     }
 
     function renderHero() {
@@ -860,19 +956,14 @@
       btn.textContent = inList ? "移出自選股" : "加入自選股";
     }
 
-    function disposeChart(id) {
-      if (charts[id]) {
-        charts[id].dispose();
-        delete charts[id];
-      }
-    }
-
     function renderAnalysis(code) {
       const st = DATA.stocks[code];
       if (!st) return;
       currentCode = code;
       updateWatchBtn();
 
+      document.getElementById("analysisTvLink").href =
+        `https://tw.tradingview.com/chart/?symbol=TWSE%3A${encodeURIComponent(st.code)}`;
       document.getElementById("aTitle").textContent = `${st.name} ${st.code}`;
       const pEl = document.getElementById("aPrice");
       pEl.textContent = `${fmtNum(st.close, 2)} 元`;
@@ -1050,9 +1141,7 @@
     function switchTab(tabName) {
       document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tabName));
       document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("active", p.id === `tab-${tabName}`));
-      if (tabName === "analysis") {
-        setTimeout(() => Object.values(charts).forEach(c => c.resize()), 60);
-      }
+      setTimeout(() => Object.values(charts).forEach(c => c.resize()), 60);
     }
 
     async function init() {
@@ -1080,8 +1169,9 @@
       currentCode = stockKeys[0] || null;
 
       renderHero();
+      renderOverviewStockPills();
+      renderOverviewChart();
       renderWatchlist();
-      loadTradingView("TWSE:TAIEX");
       if (currentCode) renderAnalysis(currentCode);
       renderScreener();
 
@@ -1089,11 +1179,19 @@
       document.querySelectorAll(".tab-btn").forEach(btn => {
         btn.addEventListener("click", () => switchTab(btn.dataset.tab));
       });
-      document.getElementById("tvPills").addEventListener("click", e => {
+      document.getElementById("overviewStockPills").addEventListener("click", e => {
         if (!e.target.classList.contains("pill-btn")) return;
-        document.querySelectorAll("#tvPills .pill-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll("#overviewStockPills .pill-btn").forEach(b => b.classList.remove("active"));
         e.target.classList.add("active");
-        loadTradingView(e.target.dataset.symbol);
+        overviewCode = e.target.dataset.code;
+        renderOverviewChart();
+      });
+      document.getElementById("overviewRangePills").addEventListener("click", e => {
+        if (!e.target.classList.contains("pill-btn")) return;
+        document.querySelectorAll("#overviewRangePills .pill-btn").forEach(b => b.classList.remove("active"));
+        e.target.classList.add("active");
+        overviewDays = Number(e.target.dataset.days) || 130;
+        renderOverviewChart();
       });
       document.getElementById("addBtn").addEventListener("click", () => addWatch(document.getElementById("addInput").value));
       document.getElementById("addInput").addEventListener("keydown", e => {
