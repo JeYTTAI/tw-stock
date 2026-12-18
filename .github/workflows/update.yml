@@ -2,8 +2,10 @@ name: Update Taiwan Stock Data
 
 on:
   schedule:
-    # 每個週一至週五 UTC 09:00（台北時間 17:00）自動更新，確保融資與期貨資料皆已發布
-    - cron: "0 9 * * 1-5"
+    # 台北時間 18:15（UTC 10:15）：更新大盤、日K線、均線、KD 與外資期貨未平倉
+    - cron: "15 10 * * 1-5"
+    # 台北時間 21:30（UTC 13:30）：補齊晚間入庫的三大法人與大盤融資餘額
+    - cron: "30 13 * * 1-5"
   workflow_dispatch: # 支援手動一鍵觸發更新
 
 permissions:
