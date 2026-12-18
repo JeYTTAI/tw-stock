@@ -1,0 +1,42 @@
+name: Update Taiwan Stock Data
+
+on:
+  schedule:
+    # 每個週一至週五 UTC 09:00（台北時間 17:00）自動更新，確保融資與期貨資料皆已發布
+    - cron: "0 9 * * 1-5"
+  workflow_dispatch: # 支援手動一鍵觸發更新
+
+permissions:
+  contents: write
+
+jobs:
+  update-data:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Fetch TWSE & FinMind data
+        env:
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+        run: python fetch_data.py
+
+      - name: Commit and push updated data
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add data/market_data.json
+          if git diff --staged --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "chore: update Taiwan stock data ($(date +'%Y-%m-%d'))"
+            git push
+          fi
