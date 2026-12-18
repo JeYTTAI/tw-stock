@@ -108,10 +108,30 @@
       font-size: 13px;
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
       gap: 8px;
       font-variant-numeric: tabular-nums;
     }
     .sentiment-chip span.label { color: var(--muted); }
+    .date-pill {
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #ecfdf3;
+      color: #067647;
+      border: 1px solid #abefc6;
+    }
+    .date-pill.stale {
+      background: #fffbeb;
+      color: #b45309;
+      border-color: #fde68a;
+    }
+    .date-pill.neutral {
+      background: #f3f4f6;
+      color: #4b5563;
+      border-color: #e5e7eb;
+    }
     .meta-line {
       margin-top: 12px;
       font-size: 12px;
@@ -516,7 +536,7 @@
         <div class="chart-header">
           <div>
             <div class="section-title" style="font-size:17px;">重點標的走勢（日 K 線與均線）</div>
-            <div class="section-sub" style="margin-bottom:0;">來源：FinMind 盤後真實數據 · 支援滑鼠移入檢視單日開高低收與均線</div>
+            <div class="section-sub" id="overviewChartSub" style="margin-bottom:0;">來源：FinMind 盤後真實數據 · 支援滑鼠移入檢視單日開高低收與均線</div>
           </div>
           <div class="pill-group" id="overviewStockPills"></div>
         </div>
@@ -545,7 +565,7 @@
       <!-- 我的自選股 -->
       <div class="card">
         <div class="section-title">我的自選股</div>
-        <div class="section-sub">來源：證交所（收盤／本益比／殖利率）、FinMind（季線／KD／三大法人） · 自選名單儲存於你的瀏覽器，不影響分享連結</div>
+        <div class="section-sub" id="watchlistSub">來源：證交所（收盤／本益比／殖利率）、FinMind（季線／KD／三大法人） · 自選名單儲存於你的瀏覽器，不影響分享連結</div>
 
         <div class="add-row">
           <input id="addInput" type="text" placeholder="加入自選：輸入股號或名稱，如 2330、2317" list="stockDatalist" />
@@ -616,7 +636,7 @@
         <div class="section-title" style="font-size:17px;">三大法人近 20 天買賣超（張）</div>
         <div id="instTotals" style="font-size:14px;font-weight:700;margin:6px 0 10px;display:flex;flex-wrap:wrap;gap:14px;"></div>
         <div id="instChart" class="chart-box" style="height:260px;"></div>
-        <div class="note-box">來源：FinMind 三大法人買賣超。1 張 = 1,000 股。</div>
+        <div id="instNote" class="note-box">來源：FinMind 三大法人買賣超。1 張 = 1,000 股。</div>
       </div>
 
       <!-- 白話整理 -->
@@ -697,7 +717,7 @@
 
     <footer>
       本頁只整理證交所與 FinMind 公開資料，不提供買賣建議、不下單、不連任何券商帳戶。<br />
-      盤後收盤資料於每個交易日下午自動更新一次（假日無新資料）。投資決策請自行判斷。
+      盤後收盤資料於每個交易日 18:15 與 21:30 自動更新兩次（假日無新資料）。投資決策請自行判斷。
     </footer>
   </div>
 
@@ -729,6 +749,14 @@
     function clsDir(v) {
       if (v === null || v === undefined || v === 0) return "";
       return v > 0 ? "up" : "down";
+    }
+
+    function renderDatePill(dt, refDate) {
+      if (!dt) return `<span class="date-pill neutral">日期：未提供</span>`;
+      if (refDate && dt < refDate) {
+        return `<span class="date-pill stale" title="尚早於大盤收盤日 ${refDate}，將於晚間排程自動補齊">資料日 ${dt} · 待晚間更新</span>`;
+      }
+      return `<span class="date-pill">資料日 ${dt}</span>`;
     }
 
     function saveWatchlist() {
@@ -775,6 +803,8 @@
       const st = DATA.stocks[overviewCode];
       const slice = (st.kline || []).slice(-overviewDays);
 
+      document.getElementById("overviewChartSub").textContent =
+        `來源：FinMind 盤後真實數據（最新股價日：${st.date || "--"}） · 支援滑鼠移入檢視單日開高低收與均線`;
       document.getElementById("overviewQuoteBar").innerHTML = `
         <strong style="font-size:18px;">${st.name} <span style="color:var(--muted);font-size:14px;">${st.code}</span></strong>
         <strong class="${clsDir(st.change)}" style="font-size:20px;">${fmtNum(st.close, 2)} 元</strong>
@@ -818,7 +848,8 @@
 
     function renderHero() {
       const idx = DATA.market_index || {};
-      document.getElementById("heroLabel").textContent = `台股選股小幫手 · 加權指數 · ${DATA.data_date || ""} 收盤`;
+      const refDate = idx.date || DATA.data_date || "";
+      document.getElementById("heroLabel").textContent = `台股選股小幫手 · 加權指數 · ${refDate} 收盤`;
       const closeEl = document.getElementById("taiexClose");
       closeEl.textContent = fmtNum(idx.close, 2);
       closeEl.className = `index-value ${clsDir(idx.change)}`;
@@ -837,19 +868,56 @@
       const sent = DATA.sentiment || {};
       const sentRow = document.getElementById("sentimentRow");
       sentRow.innerHTML = "";
+
       if (sent.margin_balance_billion !== null && sent.margin_balance_billion !== undefined) {
         const diff = sent.margin_diff_billion;
         const diffTxt = diff !== null && diff !== undefined ? `（${diff > 0 ? "+" : ""}${diff.toFixed(2)} 億）` : "";
-        sentRow.innerHTML += `<div class="sentiment-chip"><span class="label">大盤融資餘額</span><strong>${fmtNum(sent.margin_balance_billion, 2)} 億</strong><span class="${clsDir(diff)}">${diffTxt}</span></div>`;
+        sentRow.innerHTML += `
+          <div class="sentiment-chip">
+            <span class="label">大盤融資餘額</span>
+            <strong>${fmtNum(sent.margin_balance_billion, 2)} 億</strong>
+            <span class="${clsDir(diff)}">${diffTxt}</span>
+            ${renderDatePill(sent.margin_date, refDate)}
+          </div>`;
+      } else {
+        sentRow.innerHTML += `
+          <div class="sentiment-chip">
+            <span class="label">大盤融資餘額</span>
+            <strong>—</strong>
+            <span class="date-pill neutral">尚未取得資料</span>
+          </div>`;
       }
+
       if (sent.foreign_futures_oi !== null && sent.foreign_futures_oi !== undefined) {
         const oi = sent.foreign_futures_oi;
         const label = oi < 0 ? "外資台指期淨空單" : "外資台指期淨多單";
-        sentRow.innerHTML += `<div class="sentiment-chip"><span class="label">${label}</span><strong class="${clsDir(oi)}">${oi > 0 ? "+" : ""}${oi.toLocaleString("zh-TW")} 口</strong></div>`;
+        sentRow.innerHTML += `
+          <div class="sentiment-chip">
+            <span class="label">${label}</span>
+            <strong class="${clsDir(oi)}">${oi > 0 ? "+" : ""}${oi.toLocaleString("zh-TW")} 口</strong>
+            ${renderDatePill(sent.foreign_futures_date, refDate)}
+          </div>`;
+      } else {
+        sentRow.innerHTML += `
+          <div class="sentiment-chip">
+            <span class="label">外資台指期未平倉</span>
+            <strong>—</strong>
+            <span class="date-pill neutral">尚未取得資料</span>
+          </div>`;
       }
 
       document.getElementById("metaLine").textContent =
-        `資料日期：${DATA.data_date || "--"} · 來源：${idx.source || "證交所公開行情"} · 已更新 ${DATA.updated_at || "--"}`;
+        `大盤資料日：${refDate || "--"} · 來源：${idx.source || "證交所公開行情"} · 排程最後執行：${DATA.updated_at || "--"}`;
+
+      // 同步顯示個股股價與三大法人的最新資料日期，方便核對
+      const sampleStock = Object.values(DATA.stocks || {})[0];
+      if (sampleStock) {
+        const priceDt = sampleStock.date || "--";
+        const instArr = sampleStock.institutional || [];
+        const instDt = instArr.length ? instArr[instArr.length - 1].date : "--";
+        document.getElementById("watchlistSub").textContent =
+          `FinMind 個股收盤日：${priceDt} · 三大法人日：${instDt} · 自選名單儲存於你的瀏覽器，不影響分享連結`;
+      }
 
       if (DATA.is_sample) {
         document.getElementById("sampleBanner").style.display = "block";
@@ -962,6 +1030,9 @@
       currentCode = code;
       updateWatchBtn();
 
+      const instArr = st.institutional || [];
+      const instLatestDate = instArr.length ? instArr[instArr.length - 1].date : "--";
+
       document.getElementById("analysisTvLink").href =
         `https://tw.tradingview.com/chart/?symbol=TWSE%3A${encodeURIComponent(st.code)}`;
       document.getElementById("aTitle").textContent = `${st.name} ${st.code}`;
@@ -972,7 +1043,7 @@
       cEl.textContent = fmtSignPct(st.change_pct);
       cEl.className = clsDir(st.change);
       document.getElementById("aSource").textContent =
-        `資料日期：${st.date} · 來源：FinMind（價格／法人／EPS）、證交所（本益比／殖利率）`;
+        `股價資料日：${st.date} · 法人資料日：${instLatestDate} · 來源：FinMind（價格／法人／EPS）、證交所（本益比／殖利率）`;
 
       // 1. K 線圖
       document.getElementById("klineLegend").innerHTML =
@@ -1026,6 +1097,8 @@
         <span>投信合計 <span class="${clsDir(t20)}">${t20 > 0 ? "+" : ""}${t20.toLocaleString("zh-TW")} 張</span></span>
         <span>自營商合計 <span class="${clsDir(d20)}">${d20 > 0 ? "+" : ""}${d20.toLocaleString("zh-TW")} 張</span></span>
       `;
+      document.getElementById("instNote").textContent =
+        `來源：FinMind 三大法人買賣超（最新資料日：${instLatestDate}）。1 張 = 1,000 股。`;
       disposeChart("instChart");
       const iChart = echarts.init(document.getElementById("instChart"));
       charts["instChart"] = iChart;
